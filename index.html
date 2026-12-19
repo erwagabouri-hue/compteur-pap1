@@ -2,26 +2,35 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<title>Compteur porte-à-porte</title>
-<meta name="claude:search" content="Compteur tactile pour commerciaux en porte-à-porte : un bouton par réponse (patron absent, déjà chez le fournisseur, refus, facture vue, contrat signé, autres) et des statistiques de la journée avec pourcentages. Récap partageable par message.">
+<title>Compteur PAP</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Compteur PAP">
+<meta name="theme-color" content="#1f6feb">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
 <style>
 :root{--bg:#f4f5f7;--card:#fff;--txt:#14171c;--mut:#6b7280;--line:#e3e6ea;--acc:#1f6feb;--ok:#16a34a;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1216;--card:#1a1f26;--txt:#eef1f5;--mut:#9aa3af;--line:#2a313a;--acc:#4c8dff;--ok:#34d399}}
-:root[data-theme="dark"]{--bg:#0f1216;--card:#1a1f26;--txt:#eef1f5;--mut:#9aa3af;--line:#2a313a;--acc:#4c8dff;--ok:#34d399}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1216;--card:#1a1f26;--txt:#eef1f5;--mut:#9aa3af;--line:#2a313a;--acc:#4c8dff;--ok:#34d399}}
+html{scroll-padding-top:env(safe-area-inset-top,0px);background:var(--bg)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;padding:16px;max-width:560px;margin:0 auto}
+body{margin:0 auto;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;padding:16px;max-width:560px;-webkit-user-select:none;user-select:none}
 h1{font-size:20px;margin:4px 0 2px}
+h2{font-size:17px;margin:22px 0 8px}
 .sub{color:var(--mut);font-size:14px;margin-bottom:14px}
-.sum{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:16px;margin-bottom:10px;-webkit-user-select:text;user-select:text}
 .box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
 .box b{display:block;font-size:28px}
 .box span{color:var(--mut);font-size:13px}
 .box.ok b{color:var(--ok)}
+.sum{margin:4px 0 14px}
 .grid{display:grid;gap:10px}
-.btn{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:68px;padding:12px 16px;background:var(--card);border:1px solid var(--line);border-radius:14px;color:var(--txt);font-size:17px;font-weight:600;text-align:left;cursor:pointer;user-select:none;touch-action:manipulation}
+.btn{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:68px;padding:12px 16px;background:var(--card);border:1px solid var(--line);border-radius:14px;color:var(--txt);font-size:17px;font-weight:600;text-align:left;cursor:pointer;touch-action:manipulation}
 .btn:active{transform:scale(.98);border-color:var(--acc)}
 .btn.win{border-color:var(--ok)}
 .n{font-size:28px;min-width:48px;text-align:right}
@@ -30,16 +39,27 @@ h1{font-size:20px;margin:4px 0 2px}
 .sec{flex:1;padding:13px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:15px;font-weight:600;cursor:pointer}
 .sec.main{background:var(--acc);border-color:var(--acc);color:#fff}
 .sec.warn{color:#dc2626}
-input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:16px;margin-bottom:14px}
-#msg{min-height:20px;margin-top:10px;font-size:14px;color:var(--mut);text-align:center}
-textarea{width:100%;height:150px;margin-top:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--txt);padding:10px;font-size:14px;display:none}
+.lb{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.lr{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.lr:last-child{border-bottom:0}
+.lr.me{background:rgba(31,111,235,.12)}
+.rk{width:28px;font-weight:700;color:var(--mut)}
+.nm{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct{font-size:20px;font-weight:700;color:var(--ok);min-width:30px;text-align:right}
+.pt{font-size:12px;color:var(--mut);min-width:64px;text-align:right}
+.note{color:var(--mut);font-size:14px;padding:12px 14px}
+#msg,#st{min-height:20px;margin-top:8px;font-size:13px;color:var(--mut);text-align:center}
+textarea{width:100%;height:150px;margin-top:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--txt);padding:10px;font-size:14px;display:none;-webkit-user-select:text;user-select:text}
 </style>
 </head>
 <body>
 <h1>Compteur porte-à-porte</h1>
 <div class="sub" id="date"></div>
-<input id="name" type="text" placeholder="Ton prénom (pour le récap)" autocomplete="off">
-<div class="sum">
+<div class="two">
+  <input id="name" type="text" placeholder="Ton prénom" autocomplete="off">
+  <input id="team" type="text" placeholder="Code équipe" autocomplete="off" autocapitalize="none">
+</div>
+<div class="two sum">
   <div class="box"><b id="total">0</b><span>portes ouvertes</span></div>
   <div class="box ok"><b id="rate">0 %</b><span>taux de contrats</span></div>
 </div>
@@ -51,24 +71,38 @@ textarea{width:100%;height:150px;margin-top:10px;border-radius:12px;border:1px s
 <div class="row"><button class="sec warn" id="reset">Remettre à zéro</button></div>
 <div id="msg"></div>
 <textarea id="ta" readonly></textarea>
+
+<h2>🏆 Classement en direct</h2>
+<div class="lb" id="lb"><div class="note">Chargement…</div></div>
+<div id="st"></div>
+
 <script>
+// ⚠️ Colle ici l’adresse de ta base Firebase (voir les étapes). Sans ça, le compteur marche mais pas le classement.
+var DB_URL="https://compteur-pap-default-rtdb.europe-west1.firebasedatabase.app";
+
 var CATS=[
  {k:"absent",l:"Patron pas là"},
  {k:"deja",l:"Déjà chez Engie"},
+ {k:"engage",l:"Déjà engagé (non faisable)"},
  {k:"refus",l:"Ne veut pas changer de fournisseur"},
  {k:"facture",l:"J’ai vu la facture"},
  {k:"repasser",l:"Repasser (intéressé)"},
  {k:"contrat",l:"J’ai fait le contrat",win:1},
  {k:"autres",l:"Autres"}
 ];
-var KEY="pap-compteur-v1";
+var KEY="pap-compteur-v2";
+var LB_ON=/^https:\/\//.test(DB_URL);
 function today(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
-function fresh(){return{date:today(),log:[],name:""}}
-var S=fresh();
-try{var raw=localStorage.getItem(KEY);if(raw){var p=JSON.parse(raw);if(p&&p.date===today())S=p;else if(p&&p.name)S.name=p.name}}catch(e){}
+function rid(){return Math.random().toString(36).slice(2,6)}
+var S={date:today(),log:[],name:"",team:"",id:rid()};
+try{var raw=localStorage.getItem(KEY);if(raw){var p=JSON.parse(raw);if(p){S.name=p.name||"";S.team=p.team||"";S.id=p.id||S.id;if(p.date===today())S.log=p.log||[]}}}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function count(k){return S.log.filter(function(x){return x===k}).length}
 function pct(n,t){return t?Math.round(n*100/t):0}
+function slug(s){s=(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");return s||"x"}
+function say(m){document.getElementById("msg").textContent=m}
+function stat(m){document.getElementById("st").textContent=m}
+
 function render(){
   var t=S.log.length;
   document.getElementById("date").textContent=new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
@@ -76,24 +110,62 @@ function render(){
   document.getElementById("rate").textContent=pct(count("contrat"),t)+" %";
   var g=document.getElementById("grid");g.innerHTML="";
   CATS.forEach(function(c){
-    var n=count(c.k);
-    var b=document.createElement("button");
+    var n=count(c.k),b=document.createElement("button");
     b.className="btn"+(c.win?" win":"");
-    b.innerHTML="<span>"+c.l+"</span><span class='n'>"+n+"<small>"+pct(n,t)+" %</small></span>";
-    b.onclick=function(){S.log.push(c.k);save();render();if(navigator.vibrate)try{navigator.vibrate(15)}catch(e){}};
+    var a=document.createElement("span");a.textContent=c.l;
+    var r=document.createElement("span");r.className="n";r.textContent=n;
+    var sm=document.createElement("small");sm.textContent=pct(n,t)+" %";r.appendChild(sm);
+    b.appendChild(a);b.appendChild(r);
+    b.onclick=function(){S.log.push(c.k);save();render();push();if(navigator.vibrate)try{navigator.vibrate(15)}catch(e){}};
     g.appendChild(b);
   });
-  document.getElementById("name").value=S.name||"";
 }
+
+function base(){return DB_URL.replace(/\/$/,"")+"/equipes/"+slug(S.team)+"/"+S.date}
+var pushing=0;
+function push(){
+  if(!LB_ON||!S.name||!S.team)return;
+  var body={name:S.name,portes:S.log.length,contrats:count("contrat"),repasser:count("repasser"),ts:Date.now()};
+  fetch(base()+"/"+slug(S.name)+"-"+S.id+".json",{method:"PUT",body:JSON.stringify(body)})
+   .then(function(){stat("Synchronisé ✓");pull()})
+   .catch(function(){stat("Hors ligne : ton compteur reste enregistré, la synchro reprendra")});
+}
+function pull(){
+  var lb=document.getElementById("lb");
+  if(!LB_ON){lb.innerHTML="";var d=document.createElement("div");d.className="note";d.textContent="Classement pas encore activé (adresse Firebase manquante).";lb.appendChild(d);return}
+  if(!S.name||!S.team){lb.innerHTML="";var d2=document.createElement("div");d2.className="note";d2.textContent="Entre ton prénom et le code équipe pour apparaître dans le classement.";lb.appendChild(d2);return}
+  fetch(base()+".json").then(function(r){return r.json()}).then(function(data){
+    var arr=[];for(var k in (data||{})){arr.push({key:k,v:data[k]})}
+    arr.sort(function(a,b){return (b.v.contrats-a.v.contrats)||(b.v.portes-a.v.portes)});
+    lb.innerHTML="";
+    if(!arr.length){var e=document.createElement("div");e.className="note";e.textContent="Personne pour l’instant, sois la première !";lb.appendChild(e);return}
+    var tp=0,tc=0;
+    arr.forEach(function(o,i){
+      tp+=o.v.portes||0;tc+=o.v.contrats||0;
+      var row=document.createElement("div");row.className="lr"+(o.key===slug(S.name)+"-"+S.id?" me":"");
+      var rk=document.createElement("div");rk.className="rk";rk.textContent=i===0?"🥇":i===1?"🥈":i===2?"🥉":(i+1);
+      var nm=document.createElement("div");nm.className="nm";nm.textContent=String(o.v.name||"?");
+      var ct=document.createElement("div");ct.className="ct";ct.textContent=o.v.contrats||0;
+      var pt=document.createElement("div");pt.className="pt";pt.textContent=(o.v.portes||0)+" portes";
+      row.appendChild(rk);row.appendChild(nm);row.appendChild(ct);row.appendChild(pt);lb.appendChild(row);
+    });
+    var tot=document.createElement("div");tot.className="note";tot.textContent="Équipe : "+tc+" contrats sur "+tp+" portes";lb.appendChild(tot);
+    stat("Mis à jour à "+new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit",second:"2-digit"}));
+  }).catch(function(){stat("Classement indisponible (hors ligne ?)")});
+}
+
 function recap(){
   var t=S.log.length,d=new Date().toLocaleDateString("fr-FR");
   var s="📊 Récap du "+d+(S.name?" – "+S.name:"")+"\nPortes : "+t+"\n";
   CATS.forEach(function(c){var n=count(c.k);s+="• "+c.l+" : "+n+" ("+pct(n,t)+" %)\n"});
   return s+"Taux de contrats : "+pct(count("contrat"),t)+" %";
 }
-function say(m){document.getElementById("msg").textContent=m}
-document.getElementById("name").oninput=function(e){S.name=e.target.value;save()};
-document.getElementById("undo").onclick=function(){S.log.pop();save();render();say("Dernier clic annulé")};
+var nameEl=document.getElementById("name"),teamEl=document.getElementById("team");
+nameEl.value=S.name;teamEl.value=S.team;
+var deb;
+function inputs(){S.name=nameEl.value.trim();S.team=teamEl.value.trim();save();clearTimeout(deb);deb=setTimeout(function(){push();pull()},700)}
+nameEl.oninput=inputs;teamEl.oninput=inputs;
+document.getElementById("undo").onclick=function(){S.log.pop();save();render();push();say("Dernier clic annulé")};
 document.getElementById("share").onclick=function(){
   var txt=recap(),ta=document.getElementById("ta");
   if(navigator.share){navigator.share({text:txt}).catch(function(){});return}
@@ -105,9 +177,11 @@ var armed=false,tm;
 document.getElementById("reset").onclick=function(){
   var b=this;
   if(!armed){armed=true;b.textContent="Confirmer : tout effacer ?";tm=setTimeout(function(){armed=false;b.textContent="Remettre à zéro"},4000);return}
-  clearTimeout(tm);armed=false;b.textContent="Remettre à zéro";S.log=[];save();render();say("Compteur remis à zéro");
+  clearTimeout(tm);armed=false;b.textContent="Remettre à zéro";S.log=[];save();render();push();say("Compteur remis à zéro");
 };
-render();
+render();pull();push();
+setInterval(function(){if(!document.hidden)pull()},6000);
+document.addEventListener("visibilitychange",function(){if(!document.hidden){if(S.date!==today()){S.date=today();S.log=[];save();render()}pull()}});
 </script>
 </body>
 </html>
