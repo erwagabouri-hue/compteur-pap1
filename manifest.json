@@ -1,0 +1,11 @@
+{
+  "name": "Compteur porte-à-porte",
+  "short_name": "Compteur PAP",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#0f1216",
+  "theme_color": "#1f6feb",
+  "icons": [
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
