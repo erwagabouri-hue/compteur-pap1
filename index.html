@@ -48,6 +48,14 @@ input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);ba
 .ct{font-size:20px;font-weight:700;color:var(--ok);min-width:30px;text-align:right}
 .pt{font-size:12px;color:var(--mut);min-width:64px;text-align:right}
 .note{color:var(--mut);font-size:14px;padding:12px 14px}
+.tabs{display:flex;gap:8px;margin-bottom:10px}
+.tab{flex:1;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:15px;font-weight:600;cursor:pointer}
+.tab.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.hr{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:6px;padding:11px 14px;border-bottom:1px solid var(--line);font-size:15px}
+.hr:last-child{border-bottom:0}
+.hr.h{color:var(--mut);font-size:12px;font-weight:600}
+.hr.t{font-weight:700;background:rgba(31,111,235,.12)}
+.hr span:not(:first-child){text-align:right}
 #msg,#st{min-height:20px;margin-top:8px;font-size:13px;color:var(--mut);text-align:center}
 textarea{width:100%;height:150px;margin-top:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--txt);padding:10px;font-size:14px;display:none;-webkit-user-select:text;user-select:text}
 </style>
@@ -73,7 +81,10 @@ textarea{width:100%;height:150px;margin-top:10px;border-radius:12px;border:1px s
 <textarea id="ta" readonly></textarea>
 
 <h2>🏆 Classement en direct</h2>
+<div class="tabs" id="tabs"><button class="tab on" data-p="jour">Jour</button><button class="tab" data-p="semaine">Semaine</button><button class="tab" data-p="mois">Mois</button></div>
 <div class="lb" id="lb"><div class="note">Chargement…</div></div>
+<h2>📅 Mes stats de la semaine</h2>
+<div class="lb" id="hist"></div>
 <div id="st"></div>
 
 <script>
@@ -91,11 +102,12 @@ var CATS=[
  {k:"autres",l:"Autres"}
 ];
 var KEY="pap-compteur-v2";
+var P="jour",DATA={};
 var LB_ON=/^https:\/\//.test(DB_URL);
 function today(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
 function rid(){return Math.random().toString(36).slice(2,6)}
-var S={date:today(),log:[],name:"",team:"",id:rid()};
-try{var raw=localStorage.getItem(KEY);if(raw){var p=JSON.parse(raw);if(p){S.name=p.name||"";S.team=p.team||"";S.id=p.id||S.id;if(p.date===today())S.log=p.log||[]}}}catch(e){}
+var S={date:today(),log:[],name:"",team:"",id:rid(),hist:{}};
+try{var raw=localStorage.getItem(KEY);if(raw){var p=JSON.parse(raw);if(p){S.name=p.name||"";S.team=p.team||"";S.id=p.id||S.id;S.hist=p.hist||{};if(p.date===today())S.log=p.log||[]}}}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function count(k){return S.log.filter(function(x){return x===k}).length}
 function pct(n,t){return t?Math.round(n*100/t):0}
@@ -105,6 +117,7 @@ function stat(m){document.getElementById("st").textContent=m}
 
 function render(){
   var t=S.log.length;
+  S.hist[today()]={portes:t,contrats:count("contrat"),repasser:count("repasser")};save();
   document.getElementById("date").textContent=new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
   document.getElementById("total").textContent=t;
   document.getElementById("rate").textContent=pct(count("contrat"),t)+" %";
@@ -119,6 +132,7 @@ function render(){
     b.onclick=function(){S.log.push(c.k);save();render();push();if(navigator.vibrate)try{navigator.vibrate(15)}catch(e){}};
     g.appendChild(b);
   });
+  drawHist();
 }
 
 function base(){return DB_URL.replace(/\/$/,"")+"/equipes/"+slug(S.team)+"/"+S.date}
@@ -130,29 +144,79 @@ function push(){
    .then(function(){stat("Synchronisé ✓");pull()})
    .catch(function(){stat("Hors ligne : ton compteur reste enregistré, la synchro reprendra")});
 }
+function pad(n){return ("0"+n).slice(-2)}
+function ds(d){return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
+function weekStart(){var d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7));return ds(d)}
+function monthStart(){var d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-01"}
+function periodFrom(){return P==="jour"?today():P==="semaine"?weekStart():monthStart()}
+function myKey(){return slug(S.name)+"-"+S.id}
+function note(el,msg){el.innerHTML="";var d=document.createElement("div");d.className="note";d.textContent=msg;el.appendChild(d)}
 function pull(){
   var lb=document.getElementById("lb");
-  if(!LB_ON){lb.innerHTML="";var d=document.createElement("div");d.className="note";d.textContent="Classement pas encore activé (adresse Firebase manquante).";lb.appendChild(d);return}
-  if(!S.name||!S.team){lb.innerHTML="";var d2=document.createElement("div");d2.className="note";d2.textContent="Entre ton prénom et le code équipe pour apparaître dans le classement.";lb.appendChild(d2);return}
-  fetch(base()+".json").then(function(r){return r.json()}).then(function(data){
-    var arr=[];for(var k in (data||{})){arr.push({key:k,v:data[k]})}
-    arr.sort(function(a,b){return (b.v.contrats-a.v.contrats)||(b.v.portes-a.v.portes)});
-    lb.innerHTML="";
-    if(!arr.length){var e=document.createElement("div");e.className="note";e.textContent="Personne pour l’instant, sois la première !";lb.appendChild(e);return}
-    var tp=0,tc=0;
-    arr.forEach(function(o,i){
-      tp+=o.v.portes||0;tc+=o.v.contrats||0;
-      var row=document.createElement("div");row.className="lr"+(o.key===slug(S.name)+"-"+S.id?" me":"");
-      var rk=document.createElement("div");rk.className="rk";rk.textContent=i===0?"🥇":i===1?"🥈":i===2?"🥉":(i+1);
-      var nm=document.createElement("div");nm.className="nm";nm.textContent=String(o.v.name||"?");
-      var ct=document.createElement("div");ct.className="ct";ct.textContent=o.v.contrats||0;
-      var pt=document.createElement("div");pt.className="pt";pt.textContent=(o.v.portes||0)+" portes";
-      row.appendChild(rk);row.appendChild(nm);row.appendChild(ct);row.appendChild(pt);lb.appendChild(row);
-    });
-    var tot=document.createElement("div");tot.className="note";tot.textContent="Équipe : "+tc+" contrats sur "+tp+" portes";lb.appendChild(tot);
+  if(!LB_ON){note(lb,"Classement pas encore activé (adresse Firebase manquante).");return}
+  if(!S.name||!S.team){note(lb,"Entre ton prénom et le code équipe pour apparaître dans le classement.");return}
+  var from=weekStart()<monthStart()?weekStart():monthStart();
+  var url=DB_URL.replace(/\/$/,"")+"/equipes/"+slug(S.team)+".json?orderBy=%22%24key%22&startAt=%22"+from+"%22";
+  fetch(url).then(function(r){return r.json()}).then(function(data){
+    if(data&&data.error){stat("Classement indisponible (vérifie les règles Firebase)");return}
+    DATA=data||{};drawLB();drawHist();
     stat("Mis à jour à "+new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit",second:"2-digit"}));
   }).catch(function(){stat("Classement indisponible (hors ligne ?)")});
 }
+function drawLB(){
+  var lb=document.getElementById("lb");
+  if(!LB_ON||!S.name||!S.team)return;
+  var from=periodFrom(),to=today(),agg={};
+  Object.keys(DATA).forEach(function(d){
+    if(d<from||d>to)return;
+    var day=DATA[d]||{};
+    Object.keys(day).forEach(function(k){
+      var o=day[k]||{};
+      var a=agg[k]=agg[k]||{key:k,name:o.name,portes:0,contrats:0};
+      a.name=o.name||a.name;a.portes+=o.portes||0;a.contrats+=o.contrats||0;
+    });
+  });
+  var arr=Object.keys(agg).map(function(k){return agg[k]});
+  arr.sort(function(a,b){return (b.contrats-a.contrats)||(b.portes-a.portes)});
+  if(!arr.length){note(lb,"Personne pour l’instant, sois la première !");return}
+  lb.innerHTML="";
+  var tp=0,tc=0;
+  arr.forEach(function(o,i){
+    tp+=o.portes;tc+=o.contrats;
+    var row=document.createElement("div");row.className="lr"+(o.key===myKey()?" me":"");
+    var rk=document.createElement("div");rk.className="rk";rk.textContent=i===0?"🥇":i===1?"🥈":i===2?"🥉":(i+1);
+    var nm=document.createElement("div");nm.className="nm";nm.textContent=String(o.name||"?");
+    var ct=document.createElement("div");ct.className="ct";ct.textContent=o.contrats;
+    var pt=document.createElement("div");pt.className="pt";pt.textContent=o.portes+" portes";
+    row.appendChild(rk);row.appendChild(nm);row.appendChild(ct);row.appendChild(pt);lb.appendChild(row);
+  });
+  var tot=document.createElement("div");tot.className="note";
+  tot.textContent="Équipe ("+(P==="jour"?"aujourd’hui":P==="semaine"?"cette semaine":"ce mois")+") : "+tc+" contrats sur "+tp+" portes";
+  lb.appendChild(tot);
+}
+function drawHist(){
+  var el=document.getElementById("hist");if(!el)return;
+  el.innerHTML="";
+  function row(cls,a,b,c,d){
+    var r=document.createElement("div");r.className="hr "+cls;
+    [a,b,c,d].forEach(function(x){var s=document.createElement("span");s.textContent=x;r.appendChild(s)});
+    el.appendChild(r);
+  }
+  row("h","Jour","Portes","Contrats","Taux");
+  var start=new Date(weekStart()+"T12:00:00"),tp=0,tc=0,td=today();
+  for(var i=0;i<7;i++){
+    var d=new Date(start);d.setDate(start.getDate()+i);var key=ds(d);
+    var v;
+    if(key===td)v={portes:S.log.length,contrats:count("contrat")};
+    else v=(DATA[key]&&DATA[key][myKey()])||S.hist[key]||{portes:0,contrats:0};
+    var po=v.portes||0,co=v.contrats||0;tp+=po;tc+=co;
+    row("",d.toLocaleDateString("fr-FR",{weekday:"short",day:"numeric"}),po,co,pct(co,po)+" %");
+  }
+  row("t","Total",tp,tc,pct(tc,tp)+" %");
+}
+Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(b){
+  b.onclick=function(){P=b.getAttribute("data-p");Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(x){x.classList.toggle("on",x===b)});drawLB()};
+});
 
 function recap(){
   var t=S.log.length,d=new Date().toLocaleDateString("fr-FR");
