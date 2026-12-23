@@ -49,8 +49,8 @@ input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);ba
 .pt{font-size:12px;color:var(--mut);min-width:64px;text-align:right}
 .note{color:var(--mut);font-size:14px;padding:12px 14px}
 .tabs{display:flex;gap:8px;margin-bottom:10px}
-.tab{flex:1;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:15px;font-weight:600;cursor:pointer}
-.tab.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.tab,.stab{flex:1;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:15px;font-weight:600;cursor:pointer}
+.tab.on,.stab.on{background:var(--acc);border-color:var(--acc);color:#fff}
 .hr{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:6px;padding:11px 14px;border-bottom:1px solid var(--line);font-size:15px}
 .hr:last-child{border-bottom:0}
 .hr.h{color:var(--mut);font-size:12px;font-weight:600}
@@ -104,7 +104,9 @@ textarea{width:100%;height:150px;margin-top:10px;border-radius:12px;border:1px s
 
 <div class="ov" id="ovForm" hidden><div class="pg">
   <div class="ph"><button class="ib" id="fClose" aria-label="Fermer">✕</button><h2>Client intéressé</h2></div>
-  <label for="fAddr">Adresse du client</label>
+  <label for="fCp">Code postal du secteur *</label>
+  <input id="fCp" type="text" inputmode="numeric" maxlength="5" placeholder="ex. 92600" autocomplete="off">
+  <label for="fAddr">Adresse du client *</label>
   <input id="fAddr" type="text" placeholder="ex. 12 rue des Lilas, 92600" autocomplete="off">
   <label for="fProv">Fournisseur actuel</label>
   <input id="fProv" type="text" list="provs" placeholder="ex. EDF" autocomplete="off">
@@ -116,8 +118,12 @@ textarea{width:100%;height:150px;margin-top:10px;border-radius:12px;border:1px s
 </div></div>
 <div class="ov" id="ovList" hidden><div class="pg">
   <div class="ph"><button class="ib" id="lClose" aria-label="Fermer">✕</button><h2>Adresses à repasser</h2></div>
-  <div class="sub" id="lSub"></div>
-  <div id="addrList"></div>
+  <div class="tabs"><button class="stab on" id="tMine">Mes adresses</button><button class="stab" id="tSec">Par secteur</button></div>
+  <div id="vMine"><div class="sub" id="lSub"></div><div id="addrList"></div></div>
+  <div id="vSec" hidden>
+    <input id="sCp" type="text" inputmode="numeric" maxlength="5" placeholder="Code postal (ex. 92600)" autocomplete="off">
+    <div class="sub" id="sSub"></div><div id="secList"></div>
+  </div>
 </div></div>
 
 <script>
@@ -139,8 +145,8 @@ var P="jour",DATA={};
 var LB_ON=/^https:\/\//.test(DB_URL);
 function today(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
 function rid(){return Math.random().toString(36).slice(2,6)}
-var S={date:today(),log:[],name:"",team:"",id:rid(),hist:{},addr:[],lastAddr:""};
-try{var raw=localStorage.getItem(KEY);if(raw){var p=JSON.parse(raw);if(p){S.name=p.name||"";S.team=p.team||"";S.id=p.id||S.id;S.hist=p.hist||{};S.addr=p.addr||[];if(p.date===today())S.log=p.log||[]}}}catch(e){}
+var S={date:today(),log:[],name:"",team:"",id:rid(),hist:{},addr:[],lastAddr:"",lastCp:""};
+try{var raw=localStorage.getItem(KEY);if(raw){var p=JSON.parse(raw);if(p){S.name=p.name||"";S.team=p.team||"";S.id=p.id||S.id;S.hist=p.hist||{};S.addr=p.addr||[];S.lastCp=p.lastCp||"";if(p.date===today())S.log=p.log||[]}}}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function count(k){return S.log.filter(function(x){return x===k}).length}
 function pct(n,t){return t?Math.round(n*100/t):0}
@@ -189,13 +195,24 @@ function pull(){
   var lb=document.getElementById("lb");
   if(!LB_ON){note(lb,"Classement pas encore activé (adresse Firebase manquante).");return}
   if(!S.name||!S.team){note(lb,"Entre ton prénom et le code équipe pour apparaître dans le classement.");return}
-  var from=weekStart()<monthStart()?weekStart():monthStart();
-  var url=DB_URL.replace(/\/$/,"")+"/equipes/"+slug(S.team)+".json?orderBy=%22%24key%22&startAt=%22"+from+"%22";
-  fetch(url).then(function(r){return r.json()}).then(function(data){
+  fetch(base()+".json").then(function(r){return r.json()}).then(function(data){
     if(data&&data.error){stat("Classement indisponible (vérifie les règles Firebase)");return}
-    DATA=data||{};drawLB();drawHist();
+    DATA[today()]=data||{};drawLB();drawHist();
     stat("Mis à jour à "+new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit",second:"2-digit"}));
   }).catch(function(){stat("Classement indisponible (hors ligne ?)")});
+  syncAddr();
+}
+var lastHist=0;
+function pullHist(force){
+  if(!LB_ON||!S.name||!S.team)return;
+  if(!force&&Date.now()-lastHist<110000)return;
+  lastHist=Date.now();
+  var from=weekStart()<monthStart()?weekStart():monthStart();
+  var url=DB_URL.replace(/\/$/,"")+"/equipes/"+slug(S.team)+".json?orderBy=%22%24key%22&startAt=%22"+from+"%22&endAt=%22"+today()+"%22";
+  fetch(url).then(function(r){return r.json()}).then(function(data){
+    if(!data||data.error)return;
+    var t=DATA[today()];DATA=data;if(t)DATA[today()]=t;drawLB();drawHist();
+  }).catch(function(){});
 }
 function drawLB(){
   var lb=document.getElementById("lb");
@@ -249,7 +266,7 @@ function drawHist(){
   row("t","Total",tp,tc,pct(tc,tp)+" %");
 }
 Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(b){
-  b.onclick=function(){P=b.getAttribute("data-p");Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(x){x.classList.toggle("on",x===b)});drawLB()};
+  b.onclick=function(){P=b.getAttribute("data-p");Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(x){x.classList.toggle("on",x===b)});drawLB();if(P!=="jour")pullHist(false)};
 });
 
 function recap(){
@@ -265,7 +282,7 @@ function inputs(){S.name=nameEl.value.trim();S.team=teamEl.value.trim();save();c
 nameEl.oninput=inputs;teamEl.oninput=inputs;
 document.getElementById("undo").onclick=function(){
   var x=S.log.pop();
-  if(x==="repasser"&&S.lastAddr){S.addr=S.addr.filter(function(a){return a.id!==S.lastAddr});S.lastAddr=""}
+  if(x==="repasser"&&S.lastAddr){var e=S.addr.filter(function(a){return a.id===S.lastAddr})[0];if(e)delRemote(e.cp,e.id);S.addr=S.addr.filter(function(a){return a.id!==S.lastAddr});S.lastAddr=""}
   save();render();push();say("Dernier clic annulé");
 };
 document.getElementById("share").onclick=function(){
@@ -283,45 +300,87 @@ document.getElementById("reset").onclick=function(){
 };
 function show(el,on){el.hidden=!on}
 var $=function(id){return document.getElementById(id)};
-function openForm(){$("fAddr").value="";$("fProv").value="";$("fNote").value="";$("fErr").textContent="";show($("ovForm"),true);setTimeout(function(){$("fAddr").focus()},60)}
+function openForm(){$("fCp").value=S.lastCp||"";$("fAddr").value="";$("fProv").value="";$("fNote").value="";$("fErr").textContent="";show($("ovForm"),true);setTimeout(function(){(S.lastCp?$("fAddr"):$("fCp")).focus()},60)}
+$("fAddr").oninput=function(){if(!$("fCp").value){var m=this.value.match(/\b\d{5}\b/);if(m)$("fCp").value=m[0]}};
 $("fClose").onclick=function(){show($("ovForm"),false)};
 $("fSave").onclick=function(){
-  var a=$("fAddr").value.trim();
+  var cp=$("fCp").value.trim(),a=$("fAddr").value.trim();
+  if(!/^\d{5}$/.test(cp)){$("fErr").textContent="Entre le code postal (5 chiffres).";return}
   if(!a){$("fErr").textContent="Entre l’adresse du client.";return}
   var id=rid()+Date.now().toString(36);
-  S.addr.unshift({id:id,addr:a,prov:$("fProv").value.trim(),note:$("fNote").value.trim(),t:Date.now()});
-  S.lastAddr=id;S.log.push("repasser");save();render();push();
-  show($("ovForm"),false);say("Adresse enregistrée ✓");
+  S.addr.unshift({id:id,cp:cp,addr:a,prov:$("fProv").value.trim(),note:$("fNote").value.trim(),t:Date.now(),uid:S.id,by:S.name});
+  S.lastAddr=id;S.lastCp=cp;S.log.push("repasser");save();render();push();syncAddr();
+  show($("ovForm"),false);say(ready()?"Adresse enregistrée et partagée avec l’équipe ✓":"Adresse enregistrée (entre prénom + code équipe pour la partager)");
   if(navigator.vibrate)try{navigator.vibrate(15)}catch(e){}
 };
-$("menu").onclick=function(){drawAddr();show($("ovList"),true)};
+$("menu").onclick=function(){setView(false);show($("ovList"),true)};
 $("lClose").onclick=function(){show($("ovList"),false)};
-function drawAddr(){
-  var box=$("addrList");box.innerHTML="";
-  $("lSub").textContent=S.addr.length?S.addr.length+" adresse"+(S.addr.length>1?"s":"")+" à repasser":"";
-  if(!S.addr.length){var n=document.createElement("div");n.className="note";n.textContent="Aucune adresse enregistrée. Elles apparaissent ici quand tu tapes sur « Repasser (intéressé) ».";box.appendChild(n);return}
+function sbase(){return DB_URL.replace(/\/$/,"")+"/equipes/"+slug(S.team)+"/secteurs"}
+function ready(){return LB_ON&&S.name&&S.team}
+var BUSY={};
+function syncAddr(){
+  if(!ready())return;
   S.addr.forEach(function(o){
-    var c=document.createElement("div");c.className="ac";
-    var t=document.createElement("b");t.textContent=o.addr;c.appendChild(t);
-    function line(txt){if(!txt)return;var d=document.createElement("div");d.className="m";d.textContent=txt;c.appendChild(d)}
-    line(o.prov?"Fournisseur actuel : "+o.prov:"");
-    line(o.note);
-    line("Ajouté le "+new Date(o.t).toLocaleDateString("fr-FR",{weekday:"short",day:"numeric",month:"short"})+" à "+new Date(o.t).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}));
-    var r=document.createElement("div");r.className="row";
-    var g=document.createElement("a");g.className="sec main";g.textContent="Y aller";g.target="_blank";g.rel="noopener";
-    g.href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(o.addr);
+    if(o.sync||!o.cp||BUSY[o.id])return;
+    BUSY[o.id]=1;
+    fetch(sbase()+"/"+o.cp+"/"+o.id+".json",{method:"PUT",body:JSON.stringify({cp:o.cp,addr:o.addr,prov:o.prov||"",note:o.note||"",t:o.t,uid:o.uid||S.id,by:o.by||S.name})})
+     .then(function(){o.sync=true;BUSY[o.id]=0;save()}).catch(function(){BUSY[o.id]=0});
+  });
+}
+function delRemote(cp,id){if(!ready()||!cp)return;fetch(sbase()+"/"+cp+"/"+id+".json",{method:"DELETE"}).catch(function(){})}
+function card(o,own,after){
+  var c=document.createElement("div");c.className="ac";
+  var t=document.createElement("b");t.textContent=o.addr;c.appendChild(t);
+  function line(x){if(!x)return;var d=document.createElement("div");d.className="m";d.textContent=x;c.appendChild(d)}
+  line(o.cp?"Secteur "+o.cp:"");
+  line(o.prov?"Fournisseur actuel : "+o.prov:"");
+  line(o.note);
+  var who=o.uid===S.id?"toi":(o.by||"");
+  line("Ajouté "+(who?"par "+who+" ":"")+"le "+new Date(o.t).toLocaleDateString("fr-FR",{weekday:"short",day:"numeric",month:"short"})+" à "+new Date(o.t).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}));
+  var r=document.createElement("div");r.className="row";
+  var g=document.createElement("a");g.className="sec main";g.textContent="Y aller";g.target="_blank";g.rel="noopener";
+  g.href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(o.addr+(o.cp?" "+o.cp:""));
+  r.appendChild(g);
+  if(own){
     var d=document.createElement("button");d.className="sec warn";d.textContent="Supprimer";
     var armed=false,tm;
     d.onclick=function(){
       if(!armed){armed=true;d.textContent="Confirmer ?";tm=setTimeout(function(){armed=false;d.textContent="Supprimer"},3000);return}
-      clearTimeout(tm);S.addr=S.addr.filter(function(a){return a.id!==o.id});save();render();drawAddr();
+      clearTimeout(tm);S.addr=S.addr.filter(function(a){return a.id!==o.id});save();delRemote(o.cp,o.id);render();after();
     };
-    r.appendChild(g);r.appendChild(d);c.appendChild(r);box.appendChild(c);
-  });
+    r.appendChild(d);
+  }
+  c.appendChild(r);return c;
 }
-render();pull();push();
-setInterval(function(){if(!document.hidden)pull()},6000);
-document.addEventListener("visibilitychange",function(){if(!document.hidden){if(S.date!==today()){S.date=today();S.log=[];save();render()}pull()}});
+function drawAddr(){
+  var box=$("addrList");box.innerHTML="";
+  $("lSub").textContent=S.addr.length?S.addr.length+" adresse"+(S.addr.length>1?"s":"")+" à repasser":"";
+  if(!S.addr.length){var n=document.createElement("div");n.className="note";n.textContent="Aucune adresse enregistrée. Elles apparaissent ici quand tu tapes sur « Repasser (intéressé) ».";box.appendChild(n);return}
+  S.addr.forEach(function(o){box.appendChild(card(o,true,drawAddr))});
+}
+function loadSector(cp){
+  var box=$("secList"),sub=$("sSub");box.innerHTML="";
+  if(!/^\d{5}$/.test(cp)){sub.textContent="Entre un code postal pour voir les clients à repasser dans ce secteur.";return}
+  if(!ready()){sub.textContent="Entre ton prénom et le code équipe sur l’écran principal.";return}
+  sub.textContent="Chargement…";
+  fetch(sbase()+"/"+cp+".json").then(function(r){return r.json()}).then(function(data){
+    if(data&&data.error){sub.textContent="Indisponible (vérifie les règles Firebase).";return}
+    var arr=Object.keys(data||{}).map(function(k){var o=data[k];o.id=k;return o}).sort(function(a,b){return b.t-a.t});
+    sub.textContent=arr.length?arr.length+" client"+(arr.length>1?"s":"")+" à repasser dans le "+cp:"Rien pour le "+cp+" pour l’instant.";
+    arr.forEach(function(o){box.appendChild(card(o,o.uid===S.id,function(){loadSector(cp)}))});
+  }).catch(function(){sub.textContent="Hors ligne."});
+}
+function setView(sec){
+  $("vMine").hidden=sec;$("vSec").hidden=!sec;
+  $("tMine").classList.toggle("on",!sec);$("tSec").classList.toggle("on",sec);
+  if(sec){if(!$("sCp").value)$("sCp").value=S.lastCp||"";loadSector($("sCp").value.trim())}else drawAddr();
+}
+$("tMine").onclick=function(){setView(false)};
+$("tSec").onclick=function(){setView(true)};
+$("sCp").oninput=function(){var v=this.value.replace(/\D/g,"").slice(0,5);this.value=v;if(v.length===5){S.lastCp=v;save()}loadSector(v)};
+render();pull();pullHist(true);push();
+setInterval(function(){if(!document.hidden){pull();pullHist(false)}},6000);
+document.addEventListener("visibilitychange",function(){if(!document.hidden){if(S.date!==today()){S.date=today();S.log=[];save();render()}pull();pullHist(true)}});
 </script>
 </body>
 </html>
